@@ -231,6 +231,7 @@ type multiPlatformSummary struct {
 
 func (i *ImageService) multiPlatformSummary(ctx context.Context, img c8dimages.Image, platformMatcher platforms.MatchComparer) (*multiPlatformSummary, error) {
 	var summary multiPlatformSummary
+	var bestIsAvailable bool
 	err := i.walkReachableImageManifests(ctx, img, func(img *ImageManifest) error {
 		target := img.Target()
 
@@ -305,13 +306,11 @@ func (i *ImageService) multiPlatformSummary(ctx context.Context, img c8dimages.I
 			mfstSummary.ImageData.Platform = *target.Platform
 		}
 
-		if !available {
-			return nil
-		}
-
 		var dockerImage dockerspec.DockerOCIImage
 		if err := img.ReadConfig(ctx, &dockerImage); err != nil {
-			logger.WithError(err).Warn("failed to read image config")
+			if available {
+				logger.WithError(err).Warn("failed to read image config")
+			}
 			return nil
 		}
 
@@ -350,9 +349,10 @@ func (i *ImageService) multiPlatformSummary(ctx context.Context, img c8dimages.I
 			return nil
 		}
 
-		if summary.Best == nil || platformMatcher.Less(platform, summary.BestPlatform) {
+		if summary.Best == nil || platformMatcher.Less(platform, summary.BestPlatform) || (available && !bestIsAvailable) {
 			summary.Best = img
 			summary.BestPlatform = platform
+			bestIsAvailable = available
 		}
 
 		return nil
